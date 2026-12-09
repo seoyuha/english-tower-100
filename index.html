@@ -2809,6 +2809,115 @@ body.paused *,body.paused *::before,body.paused *::after{animation-play-state:pa
   const ob=new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData'){if(m.target.nodeValue&&m.target.nodeValue.indexOf(MARK)>=0&&m.target.parentNode)fix(m.target.parentNode);}else m.addedNodes.forEach(a=>{if(a.nodeType===3){if(a.nodeValue.indexOf(MARK)>=0&&a.parentNode)fix(a.parentNode);}else if(a.nodeType===1)fix(a);});}});
   ob.observe(document.getElementById('stage'),{childList:true,subtree:true,characterData:true});
 })();
+
+// ===================== 실시간 관전 (학생 화면 → 교사 관전, 4명씩 돌아가며) =====================
+(function(){
+  const DBURL='https://english-qbank-default-rtdb.asia-southeast1.firebasedatabase.app',ROOT='tower100/live';
+  const SEND_MS=2500,BEAT_MS=15000,POLL_MS=3000,ROT_MS=8000,ALIVE_MS=60000;
+  const st=document.createElement('style');st.id='live-spectate';
+  st.textContent=`
+#tb_live{min-width:170px;height:48px;padding:0 18px;border-radius:12px;font-size:19px;font-weight:700;color:#f6e3b0;background:linear-gradient(#3b2c5e,#241a3c);border:2px solid #b5862f;box-shadow:inset 0 0 0 2px #0006}
+#tb_live.on{background:linear-gradient(#6a4bb0,#3b2a6e);color:#fff}
+#tb_live .dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#e04848;margin-right:8px;vertical-align:1px;box-shadow:0 0 8px #e04848}
+#tpanel.lv{padding:18px 26px 18px!important;overflow:hidden!important}
+.lvbar{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-size:19px;color:#e6dcc2}
+.lvbar select{font:inherit;font-size:18px;padding:4px 10px;border-radius:8px;background:#1b1530;color:#f6e3b0;border:2px solid #8a6a2c}
+.lvbar .grow{flex:1}
+.lvgrid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;height:690px}
+.lvcard{position:relative;border-radius:14px;overflow:hidden;background:#0b0f1d;border:3px solid #6b5326;box-shadow:0 6px 18px #0008}
+.lvcard.empty{display:grid;place-items:center;color:#8d8aa3;font-size:20px;border-style:dashed}
+.lvcard .vp{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;pointer-events:none}
+.lvcard .vp .hud{position:absolute;left:0;top:0;width:1600px;height:84px;display:flex;align-items:center;gap:14px;padding:0 24px;box-sizing:border-box;background:linear-gradient(#0d1226,#0d122600)}
+.lvcard .vp .lvname{font-size:44px;font-weight:800;color:#fff;text-shadow:0 2px 6px #000}
+.lvcard .vp .lvchip{font-size:36px;color:#f6d88f;font-weight:700;background:#000a;border:2px solid #b5862f;border-radius:14px;padding:2px 18px}
+.lvcard .vp .lvhearts img{height:44px;vertical-align:middle}
+.lvcard .vp .lvleft{position:absolute;left:20px;top:90px;width:330px;height:720px;box-sizing:border-box;padding:30px 24px;color:#e6dcc2;background:#0e1328cc;border-radius:16px;border:2px solid #6b5326}
+.lvcard .vp .lvleft h3{font-family:'Gowun Batang',serif;font-size:46px;margin:0 0 18px;color:#f1d48a}
+.lvcard .vp .lvleft .row{font-size:30px;margin:12px 0}
+.lvcard .vp .lvleft .dots{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.lvcard .vp .lvleft .dots i{width:34px;height:34px;border-radius:50%;background:#2a2f48;border:2px solid #6b5326}
+.lvcard .vp .lvleft .dots i.ok{background:#3fae5c}.lvcard .vp .lvleft .dots i.no{background:#d24b4b}.lvcard .vp .lvleft .dots i.now{box-shadow:0 0 0 4px #f6d88f}
+.lvcard .vp .scene{position:absolute;left:366px;top:90px;width:560px;height:720px}
+.lvcard .vp .qpanel{position:absolute;left:942px;top:90px;width:638px;height:720px}
+.lvcard .vp .qbody{overflow:hidden}
+.lvcard .vp .lvmsg{position:absolute;left:366px;top:90px;width:1214px;height:720px;display:grid;place-items:center;text-align:center;font-size:54px;color:#f1d48a;font-family:'Gowun Batang',serif;background:#0e1328dd;border-radius:16px}
+.lvcard .tagname{position:absolute;right:10px;bottom:8px;font-size:15px;color:#fff;background:#000a;border-radius:8px;padding:2px 10px}
+.lvcard .tagname.old{color:#ffb4b4}
+`;
+  document.head.appendChild(st);
+  const E=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  async function req(path,method,body){const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),8000);
+    try{const r=await fetch(`${DBURL}/${ROOT}${path}.json`,{method:method||'GET',body:body?JSON.stringify(body):undefined,signal:ctl.signal,cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+    finally{clearTimeout(tm);}}
+  // ---------- 학생 쪽: 내 화면 요약을 보냄 ----------
+  let lastJ='',lastT=0,busy=false;
+  function curScreen(){const s=document.querySelector('.screen.on');return s?s.id:'';}
+  function snap(){if(typeof ME==='undefined'||!ME||!DB.students[ME])return null;const s=DB.students[ME];const scr=curScreen();
+    const o={cls:s.cls,num:s.num,scr,lv:s.exp!=null?Math.floor(s.exp/100)+1:0,hi:s.highest||0,paused:!!window.GAME_PAUSED||document.hidden};
+    if(scr==='play'&&typeof RS!=='undefined'&&RS&&RS.fl){
+      o.f=RS.f;o.hp=RS.hp;o.mh=RS.maxhp;o.c=RS.correct;o.w=RS.wrongs;o.n=RS.fl[3];o.nd=RS.fl[4];o.i=RS.i;o.rv=!!RS.review;
+      o.log=Array.from({length:RS.fl[3]},(_,k)=>RS.log[k]===true?1:RS.log[k]===false?2:0);
+      const qb=document.getElementById('qbody');let h=qb?qb.innerHTML:'';
+      h=h.replace(/src="data:[^"]{3000,}"/g,'src=""');if(h.length>24000)h=h.slice(0,24000);
+      o.qb=h;o.tag=(document.getElementById('qTag')||{}).textContent||'';o.cnt=(document.getElementById('qCount')||{}).textContent||'';
+      const mb=document.getElementById('modal');o.md=mb&&mb.classList.contains('on')?((document.querySelector('#mbox h2')||{}).textContent||''):'';
+    }
+    return o;}
+  async function send(){if(busy)return;const o=snap();if(!o)return;const j=JSON.stringify(o);const now=Date.now();
+    if(j===lastJ&&now-lastT<BEAT_MS)return;busy=true;o.t={'.sv':'timestamp'};
+    try{await req('/'+o.cls+'-'+o.num,'PUT',o);lastJ=j;lastT=now;}catch(e){}finally{busy=false;}}
+  setInterval(send,SEND_MS);
+  document.addEventListener('visibilitychange',()=>{lastJ='';send();});
+  // ---------- 교사 쪽: 관전 탭 ----------
+  let LV={data:{},page:0,cls:'all',auto:true,poll:null,rot:null,err:'',skew:0};
+  const hud=document.querySelector('.thud');
+  if(hud&&!document.getElementById('tb_live')){const b=document.createElement('button');b.className='ibtn';b.id='tb_live';b.innerHTML='<span class="dot"></span>실시간 관전';
+    b.onclick=()=>tTab('live');const ref=document.getElementById('tb_backup');ref?ref.after(b):hud.appendChild(b);}
+  function alive(){const now=Date.now()+LV.skew;return Object.entries(LV.data||{}).map(([k,v])=>Object.assign({k},v)).filter(v=>v&&v.t&&now-v.t<ALIVE_MS&&(LV.cls==='all'||String(v.cls)===LV.cls))
+    .sort((a,b)=>a.cls-b.cls||a.num-b.num);}
+  function pages(){return Math.max(1,Math.ceil(alive().length/4));}
+  function hearts(v){let h='';for(let i=0;i<(v.mh||0);i++)h+=`<img src="${IMG[i<v.hp?'heart_full':'heart_empty']}" alt="">`;return h;}
+  function sceneOf(v){const f=v.f,z=Math.floor((f-1)/10);const c=v.c||0,n=v.nd||1;
+    if(f%10===0){const rel=c>=n;return `<div class="sc ${rel?'rel':''}"><img class="bcard" src="${IMG['boss'+String(f).padStart(3,'0')]}" alt=""><div class="vig"></div><div class="flab">${f}F</div><div class="bname">${rel?'봉인 해제!':E((typeof BOSS!=='undefined'&&BOSS[f])||'')}</div></div>`;}
+    const door=c>=n?'door_open':(n>1&&c>=n-1?'door_unsealing':'door_locked');
+    return `<div class="sc" style="background-image:url(${IMG['zone'+String(z+1).padStart(2,'0')]})"><div class="vig"></div><div class="flab">${f}F</div><img class="door ${c>=n?'open':''}" src="${IMG[door]}" alt=""></div>`;}
+  const SCRN={title:'첫 화면',map:'탑 지도를 보는 중',teacher:'교사 화면',ending:'엔딩'};
+  function cardHTML(v){const name=`6-${v.cls} ${v.num}번`;const age=Math.round((Date.now()+LV.skew-v.t)/1000);
+    let body=`<div class="hud"><span class="lvname">${E(name)}</span>`;
+    if(v.scr==='play')body+=`<span class="lvchip">${v.f}F</span><span class="lvhearts">${hearts(v)}</span>`;
+    body+=`<span class="lvchip">최고 ${v.hi||0}층</span></div>`;
+    if(v.scr==='play'){
+      const dots=(v.log||[]).map((r,k)=>`<i class="${r===1?'ok':r===2?'no':''} ${k===v.i?'now':''}"></i>`).join('');
+      body+=`<div class="lvleft"><h3>${v.f}층${v.rv?' · 복습':''}</h3><div class="row">정답 ${v.c} · 오답 ${v.w}</div><div class="row">통과: ${v.n}문제 중 ${v.nd}개</div><div class="dots">${dots}</div></div>`;
+      body+=`<div class="scene">${sceneOf(v)}</div>`;
+      body+=`<div class="qpanel"><div class="qhead"><span class="tag">${E(v.tag)}</span><span>${E(v.cnt)}</span></div><div class="qbody">${v.qb||''}</div></div>`;
+      if(v.md)body+=`<div class="lvmsg" style="background:#0e1328aa">${E(v.md)}</div>`;
+    } else body+=`<div class="lvmsg">${E(SCRN[v.scr]||'대기 중')}</div>`;
+    if(v.paused)body+=`<div class="lvmsg" style="background:#0e1328cc">⏸ 정지 중</div>`;
+    return `<div class="vp">${body}</div><div class="tagname ${age>20?'old':''}">${age>20?age+'초 전':'실시간'}</div>`;}
+  function fitCards(){document.querySelectorAll('.lvcard .vp').forEach(vp=>{const c=vp.parentElement;const k=Math.min(c.clientWidth/1560,c.clientHeight/815);const ox=(c.clientWidth-1560*k)/2-20*k;vp.style.transform=`translate(${ox}px,0) scale(${k})`;});
+    document.querySelectorAll('.lvcard .qpanel').forEach(q=>{try{skinBox(q,'question_panel');}catch(e){}});
+    document.querySelectorAll('.lvcard button').forEach(b=>{b.disabled=true;b.removeAttribute('onclick');});}
+  function draw(){if(TT!=='live')return;const p=document.getElementById('tpanel');const list=alive();const np=pages();if(LV.page>=np)LV.page=0;
+    const cls=(S().classes||[]).map(c=>`<option value="${c}" ${LV.cls===String(c)?'selected':''}>6-${c}반</option>`).join('');
+    const show=list.slice(LV.page*4,LV.page*4+4);
+    let grid='';for(let i=0;i<4;i++){const v=show[i];grid+=v?`<div class="lvcard">${cardHTML(v)}</div>`:`<div class="lvcard empty">${i===0&&!list.length?(LV.err?'연결 안 됨: '+E(LV.err):'접속한 학생이 없어요'):''}</div>`;}
+    p.innerHTML=`<div class="lvbar"><b style="color:#f1d48a">실시간 관전</b><span>접속 ${list.length}명</span><span style="font-size:15px;color:#a9a3bd">(${ROT_MS/1000}초마다 다음 4명)</span>
+      <select onchange="LIVE.setCls(this.value)"><option value="all">모든 반</option>${cls}</select>
+      <span class="grow"></span><span>${np>1?`${LV.page+1} / ${np} 묶음`:''}</span>
+      <button class="btn small dark" onclick="LIVE.prev()">◀ 이전 4명</button>
+      <button class="btn small ${LV.auto?'':'dark'}" onclick="LIVE.toggle()">${LV.auto?'⏸ 자동 넘김 멈춤':'▶ 자동 넘김'}</button>
+      <button class="btn small dark" onclick="LIVE.next()">다음 4명 ▶</button></div>
+      <div class="lvgrid">${grid}</div>`;
+    fitCards();}
+  async function poll(){try{const d=await req('','GET');LV.data=d||{};LV.err='';const ts=Object.values(LV.data).map(v=>v&&v.t||0);const mx=Math.max(0,...ts);if(mx&&mx>Date.now()+LV.skew)LV.skew=mx-Date.now();}catch(e){LV.err=e.message||'오류';}draw();}
+  function start(){stop();poll();LV.poll=setInterval(poll,POLL_MS);LV.rot=setInterval(()=>{if(LV.auto){LV.page=(LV.page+1)%pages();draw();}},ROT_MS);}
+  function stop(){clearInterval(LV.poll);clearInterval(LV.rot);LV.poll=LV.rot=null;}
+  window.LIVE={setCls(c){LV.cls=c;LV.page=0;draw();},next(){LV.page=(LV.page+1)%pages();draw();},prev(){LV.page=(LV.page-1+pages())%pages();draw();},toggle(){LV.auto=!LV.auto;draw();},_lv:LV};
+  const oTab=tTab;tTab=function(t){const tp=document.getElementById('tpanel');if(tp)tp.classList.toggle('lv',t==='live');if(t!=='live'){stop();return oTab(t);}TT='live';document.querySelectorAll('.thud .ibtn[id]').forEach(b=>b.classList.toggle('on',b.id==='tb_live'));draw();start();};
+  const oShow=show;show=function(id){if(id!=='teacher')stop();return oShow.apply(this,arguments);};
+})();
+
 </script>
 </body>
 </html>
