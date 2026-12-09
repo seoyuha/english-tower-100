@@ -1095,6 +1095,7 @@ button{box-sizing:border-box;text-align:center}
 #floorCard,#myCard{padding-left:62px!important;padding-right:56px!important}
 .mbox:has(.mbtns .imgbtn):not(:has(.reward)){min-width:780px}
 </style>
+<style id="v47-no-regcode">#fCode{display:none!important}</style>
 </head>
 <body>
 <div id="wrap"><div id="stage">
@@ -1116,7 +1117,7 @@ button{box-sizing:border-box;text-align:center}
   <div class="tnote">6학년 영어 1~12단원 · 진도는 이 기기에 자동 저장돼요</div>
   <div id="regPanel" class="regpanel">
     <div class="regtabs"><button class="rt" onclick="setTab('login')">로그인</button><button class="rt on">처음 등록</button></div>
-    <div class="reghint" id="lgHint">선생님께 받은 등록 코드와 새 비밀번호를 정해요.</div>
+    <div class="reghint" id="lgHint">반·번호를 고르고 새 비밀번호를 정해요.</div>
     <div class="rrow"><label>반</label><select id="rgClass" class="rin"></select><label class="l2">번호</label><select id="rgNum" class="rin"></select></div>
     <div class="rrow" id="fCode"><label>등록 코드</label><input id="lgCode" class="rin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="선생님께 받은 코드"></div>
     <div class="rrow"><label>비밀번호</label><input id="rgPw" class="rin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="숫자 4자리 이상"></div>
@@ -1728,7 +1729,7 @@ function initLogin(){const opts=S().classes.map(x=>`<option value="${x}">6학년
 function setTab(t){tab=t;const rp=document.getElementById('regPanel');rp.classList.toggle('on',t==='reg');
   if(t==='reg'){skinBox(rp,'login_panel');document.getElementById('rgClass').value=document.getElementById('lgClass').value;document.getElementById('rgNum').value=document.getElementById('lgNum').value;}
   document.getElementById('fCode').style.display=S().useCode?'flex':'none';
-  document.getElementById('lgHint').textContent=S().useCode?'선생님께 받은 등록 코드와 새 비밀번호를 정해요.':'새 비밀번호를 정해 입력하세요.';
+  document.getElementById('lgHint').textContent=S().useCode?'반·번호를 고르고 새 비밀번호를 정해요.':'새 비밀번호를 정해 입력하세요.';
   document.getElementById('lgMsg').textContent='';document.getElementById('rgMsg').textContent='';}
 function focusLogin(){setTab('login');document.getElementById('lgPw').focus();}
 function continueLast(){if(!DB.last||!DB.students[DB.last]){toast('이 기기에 이어할 기록이 없어요. 로그인해 주세요.');return;}const s=DB.students[DB.last];setTab('login');document.getElementById('lgClass').value=s.cls;document.getElementById('lgNum').value=s.num;document.getElementById('lgPw').focus();toast(`6학년 ${s.cls}반 ${s.num}번 · 비밀번호를 입력하세요`);}
@@ -1737,7 +1738,7 @@ function doLogin(){const reg=tab==='reg';const g=id=>document.getElementById(id)
   if(pw.length<4){msg.textContent='비밀번호는 4자리 이상이에요.';return;}
   if(reg){
     if(DB.students[k]&&DB.students[k].pw){msg.textContent='이미 등록된 번호예요. 로그인을 쓰세요. (잊었으면 선생님께)';return;}
-    if(S().useCode&&g('lgCode').value.trim()!==String(S().regCode)){msg.textContent='등록 코드가 맞지 않아요. 선생님께 확인하세요.';return;}
+    if(false){msg.textContent='등록 코드가 맞지 않아요. 선생님께 확인하세요.';return;}
     if(pw!==g('lgPw2').value.trim()){msg.textContent='비밀번호 두 개가 서로 달라요.';return;}
     if(DB.students[k]&&!DB.students[k].pw){DB.students[k].pw=hash('pw:'+k+':'+pw);} else DB.students[k]=newStudent(cls,num,pw);
     save();
@@ -1838,13 +1839,13 @@ function ask(msg,yes){window._ask=yes;modal(`<h2>확인</h2><p>${msg}</p><div cl
 function tTab(t){TT=t;const p=document.getElementById('tpanel');document.querySelectorAll('.thud .ibtn[id]').forEach(b=>b.classList.toggle('on',b.id==='tb_'+t));
   let h='';
   if(t==='students'){const list=Object.values(DB.students).sort((a,b)=>TSORT==='floor'?b.highest-a.highest:(a.cls-b.cls||a.num-b.num));
-    h=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div class="sec" style="margin:0">학생 기록 (${list.length}명) · 등록 코드 <span style="color:#fff;background:#3a2c12;padding:2px 12px;border-radius:8px">${S().useCode?S().regCode:'사용 안 함'}</span></div>
+    h=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div class="sec" style="margin:0">학생 기록 (${list.length}명)</div>
      <div style="display:flex;gap:10px;align-items:center"><button class="btn small dark" onclick="TSORT='cls';tTab('students')">반·번호순</button><button class="btn small dark" onclick="TSORT='floor';tTab('students')">높은 층순</button><button class="ibtn" style="--b:var(--i-tc_button_download)" onclick="downloadCSV()">기록 다운로드</button></div></div>
      ${list.length?`<table class="tt"><tr><th>반</th><th>번호</th><th>최고 층</th><th>클리어</th><th>정답률</th><th>약한 단원</th><th>반복 오답</th><th>힌트</th><th>레벨·코인</th><th>마지막 저장</th><th>관리</th></tr>
      ${list.map(s=>{const k=s.cls+'-'+s.num;const acc=s.answered?Math.round(s.correct*100/s.answered)+'%':'-';const us=Object.entries(s.unit).filter(([u,v])=>v[1]>=3).map(([u,v])=>[u,v[0]/v[1]]).sort((a,b)=>a[1]-b[1]);
        const weak=us.length?us.slice(0,2).map(([u,r])=>`${u}단원 ${Math.round(r*100)}%`).join(', '):'-';const rep=Object.values(s.wrong).filter(x=>x>=2).length;const d=new Date(s.saved);
        return `<tr><td>${s.cls}반</td><td>${s.num}</td><td><b style="color:var(--gold2)">${s.highest}F</b></td><td>${Object.keys(s.cleared).length}</td><td>${acc} <span style="color:#8d96ad;font-size:14px">(${s.correct}/${s.answered})</span></td><td>${weak}</td><td>${rep}문제</td><td>${s.hintUses}</td><td>Lv.${lvl(s.exp)} · 🪙${s.coins}</td><td>${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</td>
-       <td style="white-space:nowrap"><button class="btn mini dark" onclick="tDetail('${k}')">자세히</button> <button class="btn mini dark" onclick="tResetPw('${k}')">비번 초기화</button> <button class="btn mini dark" onclick="tResetProg('${k}')">진도 초기화</button></td></tr>`;}).join('')}</table>`:`<p class="note" style="font-size:19px">아직 등록한 학생이 없어요. 학생들에게 등록 코드 <b style="color:var(--gold2)">${S().regCode}</b>를 알려 주세요.</p>`}
+       <td style="white-space:nowrap"><button class="btn mini dark" onclick="tDetail('${k}')">자세히</button> <button class="btn mini dark" onclick="tResetPw('${k}')">비번 초기화</button> <button class="btn mini dark" onclick="tResetProg('${k}')">진도 초기화</button></td></tr>`;}).join('')}</table>`:`<p class="note" style="font-size:19px">아직 이 기기에 등록한 학생이 없어요.</p>`}
      <p class="note" style="margin-top:14px">· 이 화면은 <b>이 기기(브라우저)</b>에 저장된 기록만 보여 줘요. 여러 기기의 기록을 모으려면 '백업·복원'에서 파일로 옮기세요.<br>· 비밀번호 초기화: 학생이 '처음 등록'에서 등록 코드로 새 비밀번호를 정해요(진도는 그대로).</p>`;}
   else if(t==='scope'){const st=S();
     h=`<div class="sec">출제 단원 (6학년 1~12단원)</div><div class="note">고른 단원에서만 문제가 나와요. 다른 게임의 출제 규칙과는 따로 관리돼요.</div>
@@ -1857,7 +1858,7 @@ function tTab(t){TT=t;const p=document.getElementById('tpanel');document.querySe
      <div class="setrow"><label>층마다 힌트 횟수</label><input type="number" id="sHints" min="0" max="5" value="${st.hints}"></div>
      <div class="setrow"><label>오답 때 체력 줄이기</label><input type="checkbox" id="sHp" ${st.hpLoss?'checked':''}></div>
      <div class="setrow"><label>지난 층 복습 도전 허용</label><input type="checkbox" id="sRev" ${st.review?'checked':''}></div>
-     <div class="setrow"><label>처음 등록 때 코드 필요</label><input type="checkbox" id="sUseCode" ${st.useCode?'checked':''}><input type="text" id="sCode" value="${st.regCode}" maxlength="8"></div>
+     
      <div class="setrow"><label>반 목록 (쉼표로)</label><input type="text" id="sClasses" value="${st.classes.join(',')}" style="width:240px"><label style="width:auto">최대 번호</label><input type="number" id="sMax" min="10" max="40" value="${st.maxNum}"></div>
      
      <div style="margin-top:18px"><button class="ibtn" style="--b:var(--i-tc_button_save)" onclick="tSave()">저장하기</button></div>`;}
@@ -1870,7 +1871,7 @@ function tSaveScope(){const units=[...document.querySelectorAll('.uc')].filter(c
   S().units=units;save();Q.setUnits(units);toast('출제 범위를 저장했어요 ✔');tTab('scope');}
 function tSave(){const st=S();
   st.startFloor=Math.max(1,Math.min(100,+document.getElementById('sStart').value||1));st.hints=Math.max(0,Math.min(5,+document.getElementById('sHints').value||0));
-  st.hpLoss=document.getElementById('sHp').checked;st.review=document.getElementById('sRev').checked;st.useCode=document.getElementById('sUseCode').checked;st.regCode=document.getElementById('sCode').value.trim()||st.regCode;
+  st.hpLoss=document.getElementById('sHp').checked;st.review=document.getElementById('sRev').checked;
   const cl=document.getElementById('sClasses').value.split(',').map(x=>parseInt(x)).filter(x=>x>0);if(cl.length)st.classes=cl;st.maxNum=Math.max(10,Math.min(40,+document.getElementById('sMax').value||30));
   
   save();initLogin();toast('설정을 저장했어요 ✔');tTab('settings');}
