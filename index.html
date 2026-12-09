@@ -1545,7 +1545,7 @@ useItem=(function(orig){return function(k){const hp0=RS&&RS.hp,sh0=RS&&RS.shield
   if(k==='potion'&&RS.hp>hp0)fx('heal',350,42,2.6);if(k==='shield'&&RS.shield&&!sh0)fx('shield',646,400,2.6);if(k==='lamp'&&RS.hintsLeft>h0)fx('hint',98,855,1.6);};})(useItem);
 
 // ===================== 저장 =====================
-const KEY='tower100_v1';const TEACHER_PIN_H='474afd079cfb538bf6af5c9f9f9ec555b4bf9bd81265ac3a21b47ddfbcd3cbfb';
+const KEY='tower100_v1';const TEACHER_PIN_H='a4422400b7f8c1dcf0ebfaad6c7bf685af43b7c947860fce0f073288c107d0a6';
 function hash(s){let h1=0xdeadbeef^7,h2=0x41c6ce57^7;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
   h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return(4294967296*(2097151&h2)+(h1>>>0)).toString(36);}
 function defaults(){return{settings:{pin:'',regCode:String(1000+R(9000)),useCode:true,units:[1,2,3,4,5,6,7,8,9,10,11,12],startFloor:1,hints:1,hpLoss:true,review:true,classes:[8,9,10],maxNum:30,sound:true},students:{},last:null};}
